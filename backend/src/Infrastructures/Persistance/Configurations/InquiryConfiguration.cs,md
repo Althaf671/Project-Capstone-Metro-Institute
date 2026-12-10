@@ -1,0 +1,101 @@
+
+
+using Handcraft.Api.Modules.Inquiries.Domain.Entities;
+using Handcraft.Api.SharedKernel.Constants;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Handcraft.Api.Infrastructures.Persistance.Configurations;
+
+internal sealed class InquiryConfiguration : IEntityTypeConfiguration<Inquiry>
+{
+    public void Configure(EntityTypeBuilder<Inquiry> builder)
+    {
+        builder.ToTable("inquiry");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Id)
+            .HasColumnName("inquiry_id")
+            .HasMaxLength(EntityConstant.UlidAbsoluteLength)
+            .ValueGeneratedNever();
+
+        builder.Property(x => x.CustomerName)
+            .HasColumnName("customer_name")
+            .HasMaxLength(100)
+            .IsRequired();
+
+        builder.Property(x => x.Email)
+            .HasColumnName("email")
+            .HasMaxLength(254)
+            .IsRequired();
+
+        builder.Property(x => x.PhoneNumber)
+            .HasColumnName("phone_number")
+            .HasMaxLength(20)
+            .IsRequired(false);
+
+        builder.Property(x => x.Message)
+            .HasColumnName("message")
+            .HasMaxLength(2000)
+            .IsRequired();
+
+        builder.Property(x => x.PreferredDate)
+            .HasColumnName("preferred_date")
+            .HasColumnType("timestamptz")
+            .IsRequired(false);
+
+        builder.Property(x => x.Source)
+            .HasColumnName("source")
+            .HasConversion<string>()
+            .HasMaxLength(50)
+            .IsRequired();
+
+        builder.Property(x => x.Status)
+            .HasColumnName("status")
+            .HasConversion<string>()
+            .HasMaxLength(75)
+            .IsRequired();
+
+        builder.OwnsOne(x => x.PaymentProof, paymentProof =>
+        {
+            paymentProof.Property(p => p.Url)
+                .HasColumnName("inquiry_payment_proof_url")
+                .HasConversion(u => u.ToString(), s => new Uri(s))
+                .HasMaxLength(2056)
+                .IsRequired(false);
+
+            paymentProof.Property(p => p.PublicId)
+                .HasColumnName("inquiry_payment_proof_public_id")
+                .HasMaxLength(FileMetadataConstant.MaxPublicIdLength)
+                .IsRequired(false);
+        });
+
+        builder.Property(x => x.CreatedAt)
+            .HasColumnName("created_at")
+            .HasColumnType("timestamptz")
+            .IsRequired();
+
+        builder.Property(x => x.UpdatedAt)
+            .HasColumnName("updated_at")
+            .HasColumnType("timestamptz")
+            .IsRequired(false);
+
+        builder.Property(x => x.IsDeleted)
+            .HasColumnName("is_deleted")
+            .HasDefaultValue(false)
+            .IsRequired();
+
+        builder.Property(x => x.DeletedAt)
+            .HasColumnName("deleted_at")
+            .HasColumnType("timestamptz")
+            .IsRequired(false);
+
+        builder.Property(x => x.RowVersion)
+            .HasColumnName("xmin")
+            .HasColumnType("xid")
+            .ValueGeneratedOnAddOrUpdate()
+            .IsConcurrencyToken();
+
+        builder.Ignore(x => x.DomainEvents);
+    }
+}

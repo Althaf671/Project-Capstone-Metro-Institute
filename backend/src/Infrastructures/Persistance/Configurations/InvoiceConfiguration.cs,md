@@ -1,0 +1,98 @@
+
+
+using Handcraft.Api.Modules.Billing.Domain.Entities;
+using Handcraft.Api.Modules.Inquiries.Domain.Entities;
+using Handcraft.Api.SharedKernel.Constants;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Handcraft.Api.Infrastructures.Persistance.Configurations;
+
+internal sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
+{
+    public void Configure(EntityTypeBuilder<Invoice> builder)
+    {
+        builder.ToTable("invoice");
+        builder.HasKey(x => x.Id);
+
+        builder.HasIndex(x => x.InquiryId).IsUnique();
+        builder.HasIndex(x => x.InvoiceNumber).IsUnique();
+        builder.HasIndex(x => x.IssuedAt);
+
+        builder.Property(x => x.Id)
+            .HasColumnName("invoice_id")
+            .HasMaxLength(EntityConstant.UlidAbsoluteLength)
+            .ValueGeneratedNever();
+
+        builder.Property(x => x.InvoiceNumber)
+            .HasColumnName("invoice_number")
+            .HasDefaultValueSql("nextval('invoice_number_seq')")
+            .ValueGeneratedOnAdd();
+
+        builder.Property(x => x.InquiryId)
+            .HasColumnName("inquiry_id")
+            .HasMaxLength(EntityConstant.UlidAbsoluteLength)
+            .IsRequired();
+
+        builder.Property(x => x.CustomerName)
+            .HasColumnName("customer_name")
+            .HasMaxLength(100)
+            .IsRequired();
+
+        builder.Property(x => x.CustomerEmail)
+            .HasColumnName("customer_email")
+            .HasMaxLength(254)
+            .IsRequired();
+
+        builder.Property(x => x.CustomerPhoneNumber)
+            .HasColumnName("customer_phone_number")
+            .HasMaxLength(20)
+            .IsRequired(false);
+
+        builder.Property(x => x.PreferredDate)
+            .HasColumnName("preferred_date")
+            .HasColumnType("timestamptz")
+            .IsRequired(false);
+
+        builder.OwnsOne(x => x.TotalAmount, totalAmount =>
+        {
+            totalAmount.Property(p => p.Amount)
+                .HasColumnName("invoice_total_amount_amount")
+                .HasColumnType("numeric(18,2)")
+                .IsRequired();
+
+            totalAmount.Property(p => p.Currency)
+                .HasColumnName("invoice_total_amount_currency")
+                .HasConversion<string>()
+                .HasMaxLength(10)
+                .IsRequired();
+        });
+        builder.Navigation(x => x.TotalAmount).IsRequired();
+
+        builder.OwnsOne(x => x.PaymentProof, paymentProof =>
+        {
+            paymentProof.Property(p => p.Url)
+                .HasColumnName("invoice_payment_proof_url")
+                .HasConversion(u => u.ToString(), s => new Uri(s))
+                .HasMaxLength(2056)
+                .IsRequired();
+
+            paymentProof.Property(p => p.PublicId)
+                .HasColumnName("invoice_payment_proof_public_id")
+                .HasMaxLength(FileMetadataConstant.MaxPublicIdLength)
+                .IsRequired();
+        });
+        builder.Navigation(x => x.PaymentProof).IsRequired();
+
+        builder.Property(x => x.IssuedAt)
+            .HasColumnName("issued_at")
+            .HasColumnType("timestamptz")
+            .IsRequired();
+
+        builder.HasOne<Inquiry>()
+            .WithOne()
+            .HasForeignKey<Invoice>(x => x.InquiryId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

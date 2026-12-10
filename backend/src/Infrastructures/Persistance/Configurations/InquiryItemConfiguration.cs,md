@@ -1,0 +1,57 @@
+
+
+using Handcraft.Api.Modules.Inquiries.Domain.Entities;
+using Handcraft.Api.Modules.StudioServices.Domain.Entities;
+using Handcraft.Api.SharedKernel.Constants;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Handcraft.Api.Infrastructures.Persistance.Configurations;
+
+internal sealed class InquiryItemConfiguration : IEntityTypeConfiguration<InquiryItem>
+{
+    public void Configure(EntityTypeBuilder<InquiryItem> builder)
+    {
+        builder.ToTable("inquiry_item");
+        builder.HasKey(x => x.Id);
+
+        builder.HasIndex(x => x.InquiryId);
+        builder.HasIndex(x => x.StudioPackageId);
+
+        builder.Property(x => x.Id)
+            .HasColumnName("inquiry_item_id")
+            .HasMaxLength(EntityConstant.UlidAbsoluteLength)
+            .ValueGeneratedNever();
+
+        builder.Property(x => x.InquiryId)
+            .HasColumnName("inquiry_id")
+            .HasMaxLength(EntityConstant.UlidAbsoluteLength)
+            .IsRequired();
+
+        builder.Property(x => x.StudioPackageId)
+            .HasColumnName("studio_package_id")
+            .HasMaxLength(EntityConstant.UlidAbsoluteLength)
+            .IsRequired();
+
+        builder.Property(x => x.Quantity)
+            .HasColumnName("quantity")
+            .IsRequired();
+
+        builder.Property(x => x.Notes)
+            .HasColumnName("notes")
+            .HasMaxLength(500)
+            .IsRequired(false);
+
+        builder.HasOne<Inquiry>()
+            .WithMany()
+            .HasForeignKey(x => x.InquiryId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<StudioPackage>()
+            .WithMany()
+            .HasForeignKey(x => x.StudioPackageId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

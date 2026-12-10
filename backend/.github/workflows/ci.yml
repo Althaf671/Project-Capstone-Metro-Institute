@@ -1,0 +1,121 @@
+# =====================================================================
+# CI: memeriksa kode setiap push dan pull request.
+# Tidak mengubah server atau repo, hanya membaca dan menguji.
+# =====================================================================
+name: CI
+
+# ---------------------------------------------------------------------
+# Kapan workflow ini berjalan
+# ---------------------------------------------------------------------
+on:
+  # Setiap push ke main
+  push:
+    branches: [main]
+  # Setiap pull request yang menuju main
+  pull_request:
+    branches: [main]
+
+# ---------------------------------------------------------------------
+# Kalau ada push baru di branch yang sama, batalkan run yang lama
+# supaya kuota menit GitHub tidak terbuang
+# ---------------------------------------------------------------------
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# ---------------------------------------------------------------------
+# Izin robot: hanya boleh membaca isi repo
+# ---------------------------------------------------------------------
+permissions:
+  contents: read
+
+# ---------------------------------------------------------------------
+# Variabel yang berlaku untuk semua job
+# ---------------------------------------------------------------------
+env:
+  # Nama solution. Ubah di sini saja kalau nanti berganti nama
+  SOLUTION: Barcelle.slnx
+  # Kurangi output dan telemetri dotnet di log
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  # ===================================================================
+  # Job 1: build dan test (penjaga utama)
+  # ===================================================================
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # Ambil kode repo ke mesin
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Pasang .NET SDK sesuai global.json, jadi versi tidak ditulis dua kali.
+      # Cache paket NuGet dikunci ke Directory.Packages.props: cache baru
+      # hanya dibuat kalau versi paket berubah.
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+
+      # Unduh semua paket NuGet
+      - name: Restore
+        run: dotnet restore $SOLUTION
+
+      # Kompilasi mode Release. TreatWarningsAsErrors dari
+      # Directory.Build.props membuat warning ikut menggagalkan build
+      - name: Build
+        run: dotnet build $SOLUTION --configuration Release --no-restore
+
+      # Jalankan test memakai hasil build di atas (tanpa build ulang)
+      - name: Test
+        run: dotnet test $SOLUTION --configuration Release --no-build --verbosity normal
+
+  # ===================================================================
+  # Job 2: cek gaya kode sesuai .editorconfig
+  # ===================================================================
+  format:
+    name: Code style
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Belum memblokir PR: aturan .editorconfig belum pernah diterapkan
+    # ke seluruh kode. Hapus baris ini setelah `dotnet format` bersih.
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # Gagal kalau ada file yang formatnya menyimpang dari .editorconfig
+      - name: Verify formatting
+        run: dotnet format $SOLUTION --verify-no-changes --verbosity diagnostic
+
+  # ===================================================================
+  # Job 3: periksa script bash di folder scripts/
+  # ===================================================================
+  scripts:
+    name: Lint shell scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ShellCheck sudah terpasang di ubuntu-latest.
+      # SC1090 dan SC1091: path `source` dinamis (common.sh)
+      # SC2034: variabel seperti ASSUME_YES dipakai lintas file
+      - name: ShellCheck
+        run: |
+          find scripts -name '*.sh' -print0 \
+            | xargs -0 shellcheck --severity=warning --exclude=SC1090,SC1091,SC2034
