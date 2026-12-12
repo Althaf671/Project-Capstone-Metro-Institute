@@ -8,11 +8,6 @@ internal static class DatabaseInitializationExtensions
 {
     public static async Task InitializeDevelopmentDataAsync(this WebApplication app)
     {
-        if (!app.Environment.IsDevelopment())
-        {
-            return;
-        }
-
         using var scope = app.Services.CreateScope();
 
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
