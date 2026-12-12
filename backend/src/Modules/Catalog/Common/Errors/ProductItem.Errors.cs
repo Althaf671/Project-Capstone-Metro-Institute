@@ -14,4 +14,25 @@ internal static class ProductItemErrors
             $"{Domain}.NotFound",
             "Produk tidak ditemukan.",
             Domain);
+
+    public static readonly Error SelectedCategoryDoesntExist =
+        Error.Create(
+            ErrorType.NotFound,
+            $"{Domain}.SelectedCategoryDoesntExist",
+            "Kategori produk yang dipilih tidak ditemukan.",
+            Domain);
+
+    public static readonly Error NameDuplicated =
+        Error.Create(
+            ErrorType.Conflict,
+            $"{Domain}.NameDuplicated",
+            "Nama produk sudah digunakan.",
+            Domain);
+
+    public static readonly Error SlugDuplicated =
+        Error.Create(
+            ErrorType.Conflict,
+            $"{Domain}.SlugDuplicated",
+            "Slug produk sudah digunakan.",
+            Domain);
 }

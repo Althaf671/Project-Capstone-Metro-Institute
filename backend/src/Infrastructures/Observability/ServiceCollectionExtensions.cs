@@ -39,6 +39,15 @@ internal static class ServiceCollectionExtensions
 
             if (telemetry.EnableConsoleExporter)
                 tracing.AddConsoleExporter();
+
+            if (telemetry.EnableOtlpExporter)
+            {
+                tracing.AddOtlpExporter(otlp =>
+                {
+                    if (!string.IsNullOrWhiteSpace(telemetry.OtlpEndpoint))
+                        otlp.Endpoint = new Uri(telemetry.OtlpEndpoint);
+                });
+            }
         });
 
         return services;

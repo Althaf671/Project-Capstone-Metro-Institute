@@ -31,6 +31,7 @@ internal sealed class ProductItem : EntityBase
 
     // Item misc
     public FileMetadata ThumbnailImage { get; private set; } = null!;
+    public string ProductCategoryId { get; private set; } = string.Empty;
     
     private ProductItem() {}
 
@@ -52,7 +53,8 @@ internal sealed class ProductItem : EntityBase
         string deliveryEstimate,
         string metaTitle,
         string metaDescription,
-        FileMetadata thumbnailImage) : base(id)
+        FileMetadata thumbnailImage,
+        string productCategoryId) : base(id)
     {
         Name = name;
         Slug = slug;
@@ -71,6 +73,7 @@ internal sealed class ProductItem : EntityBase
         MetaTitle = metaTitle;
         MetaDescription = metaDescription;
         ThumbnailImage = thumbnailImage;
+        ProductCategoryId = productCategoryId;
     }
 
     public static Result<ProductItem> Create(
@@ -90,7 +93,8 @@ internal sealed class ProductItem : EntityBase
         string deliveryEstimate,
         string metaTitle,
         string metaDescription,
-        FileMetadata thumbnailImage)
+        FileMetadata thumbnailImage,
+        string productCategoryId)
     {
         var validated = Validate();
         if (validated.IsFailure)
@@ -115,7 +119,8 @@ internal sealed class ProductItem : EntityBase
                 deliveryEstimate: deliveryEstimate.Trim(),
                 metaTitle: metaTitle.Trim(),
                 metaDescription: metaDescription.Trim(),
-                thumbnailImage: thumbnailImage));
+                thumbnailImage: thumbnailImage,
+                productCategoryId: productCategoryId));
     }
 
     public Result Rename(string name)
@@ -369,6 +374,18 @@ internal sealed class ProductItem : EntityBase
 
         RaiseEvent(new FileMarkedForDeletionEvent(ThumbnailImage.PublicId));
         ThumbnailImage = image;
+
+        MarkAsUpdated();
+
+        return Result.Success;
+    }
+
+    public Result MoveToCategory(string productCategoryId)
+    {
+        if (string.Equals(ProductCategoryId, productCategoryId))
+            return Result.Idempotance;
+
+        ProductCategoryId = productCategoryId;
 
         MarkAsUpdated();
 

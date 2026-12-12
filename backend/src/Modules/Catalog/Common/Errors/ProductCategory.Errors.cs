@@ -14,4 +14,25 @@ internal static class ProductCategoryErrors
             $"{Domain}.NotFound",
             "Kategori produk ini tidak ditemukan.",
             Domain);
+
+    public static readonly Error NameDuplicated =
+        Error.Create(
+            ErrorType.Conflict,
+            $"{Domain}.NameDuplicated",
+            "Nama kategori produk sudah digunakan.",
+            Domain);
+
+    public static readonly Error SlugDuplicated =
+        Error.Create(
+            ErrorType.Conflict,
+            $"{Domain}.SlugDuplicated",
+            "Slug kategori produk sudah digunakan.",
+            Domain);
+
+    public static readonly Error CurrentlyInUse =
+        Error.Create(
+            ErrorType.Conflict,
+            $"{Domain}.CurrentlyInUse",
+            "Kategori produk sedang digunakan oleh item produk dan tidak dapat dihapus.",
+            Domain);
 }
