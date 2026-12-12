@@ -1,0 +1,89 @@
+# =====================================================================
+# CI Backend: memeriksa kode backend setiap push dan pull request.
+# Tidak mengubah server atau repo, hanya membaca, build, dan lint.
+# =====================================================================
+name: Backend CI
+
+on:
+  push:
+    branches: [main, backend]
+    paths:
+      - 'backend/**'
+      - 'Handcraft.slnx'
+      - '.github/workflows/ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'Handcraft.slnx'
+      - '.github/workflows/ci.yml'
+
+concurrency:
+  group: ci-backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SOLUTION: Handcraft.slnx
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+          cache: true
+          cache-dependency-path: backend/Directory.Packages.props
+
+      - name: Restore
+        run: dotnet restore $SOLUTION
+
+      - name: Build
+        run: dotnet build $SOLUTION --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test $SOLUTION --configuration Release --no-build --verbosity normal
+
+  format:
+    name: Code style
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+
+      - name: Verify formatting
+        run: dotnet format $SOLUTION --verify-no-changes --verbosity diagnostic
+
+  scripts:
+    name: Lint shell scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: ShellCheck
+        run: |
+          find backend/scripts -name '*.sh' -print0 \
+            | xargs -0 shellcheck --severity=warning --exclude=SC1090,SC1091,SC2034
