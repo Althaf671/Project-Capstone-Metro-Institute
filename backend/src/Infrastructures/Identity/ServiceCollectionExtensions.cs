@@ -1,17 +1,25 @@
-
-
+using System.Text;
 using Handcraft.Api.Infrastructures.Identity.Options;
+using Handcraft.Api.Infrastructures.Identity.Strategies;
+using Handcraft.Api.Infrastructures.Identity.Tokens;
 using Handcraft.Api.Infrastructures.Persistance;
+using Handcraft.Api.SharedKernel.Abstractions;
+using Handcraft.Api.SharedKernel.Errors;
+using Handcraft.Api.SharedKernel.Extensions;
 using Handcraft.Api.SharedKernel.Interfaces;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Handcraft.Api.Infrastructures.Identity;
 
 internal static class ServiceCollectionExtensions
 {
+    private const string SmartAuthScheme = "SmartAuth";
+
     public static IServiceCollection AddIdentityInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -31,11 +39,19 @@ internal static class ServiceCollectionExtensions
         services.AddOptions<IdentitySettingsOptions>()
             .Bind(configuration.GetSection(IdentitySettingsOptions.SectionName));
 
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         // Options unwrapping
         services.AddSingleton(serviceProvider =>
             serviceProvider.GetRequiredService<IOptions<AdminCredentialsOptions>>().Value);
 
-        // Options mapping
+        services.AddSingleton(serviceProvider =>
+            serviceProvider.GetRequiredService<IOptions<JwtOptions>>().Value);
+
+        // ASP.NET Core Identity (mempertahankan Auth Ticket Cookie)
         services.AddIdentity<ApplicationUser, IdentityRole>()
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddDefaultTokenProviders();
@@ -62,6 +78,68 @@ internal static class ServiceCollectionExtensions
                 options.SignIn.RequireConfirmedPhoneNumber = identity.SignIn.RequireConfirmedPhoneNumber;
             });
 
+        // Policy Scheme + JWT Bearer berdampingan dengan Identity Auth Ticket
+        services.AddAuthentication(options =>
+        {
+            options.DefaultAuthenticateScheme = SmartAuthScheme;
+            options.DefaultChallengeScheme = SmartAuthScheme;
+            options.DefaultScheme = SmartAuthScheme;
+        })
+        .AddPolicyScheme(SmartAuthScheme, "Smart Auth (JWT Bearer or Identity Auth Ticket)", options =>
+        {
+            options.ForwardDefaultSelector = context =>
+            {
+                var authorization = context.Request.Headers.Authorization.ToString();
+                if (!string.IsNullOrEmpty(authorization) &&
+                    authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                {
+                    return JwtBearerDefaults.AuthenticationScheme;
+                }
+
+                return IdentityConstants.ApplicationScheme;
+            };
+        })
+        .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, _ => { });
+
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtOptions>>((options, jwtSettings) =>
+            {
+                var jwt = jwtSettings.Value;
+
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = jwt.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = jwt.Audience,
+                    ValidateLifetime = true,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SecretKey)),
+                    ClockSkew = TimeSpan.Zero
+                };
+
+                options.Events = new JwtBearerEvents
+                {
+                    OnChallenge = async context =>
+                    {
+                        context.HandleResponse();
+                        var problem = Result.Failure(AuthenticationErrors.Unauthorized)
+                            .ToProblemDetailsObject(context.HttpContext);
+                        context.Response.StatusCode = problem.Status ?? StatusCodes.Status401Unauthorized;
+                        context.Response.ContentType = "application/problem+json";
+                        await context.Response.WriteAsJsonAsync(problem);
+                    },
+                    OnForbidden = async context =>
+                    {
+                        var problem = Result.Failure(AuthenticationErrors.Forbidden)
+                            .ToProblemDetailsObject(context.HttpContext);
+                        context.Response.StatusCode = problem.Status ?? StatusCodes.Status403Forbidden;
+                        context.Response.ContentType = "application/problem+json";
+                        await context.Response.WriteAsJsonAsync(problem);
+                    }
+                };
+            });
+
         services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
             .Configure<IOptions<AuthenticationCookieOptions>>((cookie, settings) =>
             {
@@ -69,6 +147,9 @@ internal static class ServiceCollectionExtensions
 
                 cookie.Cookie.Name = auth.Name;
                 cookie.Cookie.HttpOnly = true;
+                cookie.Cookie.SameSite = environment.IsDevelopment()
+                    ? SameSiteMode.Lax
+                    : SameSiteMode.None;
                 cookie.Cookie.SecurePolicy = environment.IsDevelopment()
                     ? CookieSecurePolicy.SameAsRequest
                     : CookieSecurePolicy.Always;
@@ -81,29 +162,21 @@ internal static class ServiceCollectionExtensions
 
                 cookie.Events = new CookieAuthenticationEvents
                 {
-                    OnRedirectToLogin = context =>
+                    OnRedirectToLogin = async context =>
                     {
-                        if (context.Request.Headers.ContainsKey("HX-Request"))
-                        {
-                            context.Response.Headers["HX-Redirect"] = context.RedirectUri;
-                            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                            return Task.CompletedTask;
-                        }
-
-                        context.Response.Redirect(context.RedirectUri);
-                        return Task.CompletedTask;
+                        var problem = Result.Failure(AuthenticationErrors.Unauthorized)
+                            .ToProblemDetailsObject(context.HttpContext);
+                        context.Response.StatusCode = problem.Status ?? StatusCodes.Status401Unauthorized;
+                        context.Response.ContentType = "application/problem+json";
+                        await context.Response.WriteAsJsonAsync(problem);
                     },
-                    OnRedirectToAccessDenied = context =>
+                    OnRedirectToAccessDenied = async context =>
                     {
-                        if (context.Request.Headers.ContainsKey("HX-Request"))
-                        {
-                            context.Response.Headers["HX-Redirect"] = context.RedirectUri;
-                            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                            return Task.CompletedTask;
-                        }
-
-                        context.Response.Redirect(context.RedirectUri);
-                        return Task.CompletedTask;
+                        var problem = Result.Failure(AuthenticationErrors.Forbidden)
+                            .ToProblemDetailsObject(context.HttpContext);
+                        context.Response.StatusCode = problem.Status ?? StatusCodes.Status403Forbidden;
+                        context.Response.ContentType = "application/problem+json";
+                        await context.Response.WriteAsJsonAsync(problem);
                     }
                 };
             });
@@ -111,6 +184,12 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
         services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
         services.AddAuthorization(AppPolicies.Configure);
+
+        // Token & Auth Session Strategies
+        services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddScoped<IAuthSessionStrategy, AuthTicketSessionStrategy>();
+        services.AddScoped<IAuthSessionStrategy, JwtBearerSessionStrategy>();
+        services.AddScoped<IAuthSessionStrategyResolver, AuthSessionStrategyResolver>();
 
         services.AddScoped<IdentitySeeder>();
         services.AddScoped<IIdentityService, IdentityService>();

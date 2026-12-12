@@ -3,6 +3,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using Handcraft.Api.Infrastructures.Auditing;
+using Handcraft.Api.Infrastructures.Identity;
 using Handcraft.Api.Infrastructures.Outbox;
 using Handcraft.Api.Infrastructures.Storage;
 using Handcraft.Api.Modules.Catalog.Domain;
@@ -20,9 +21,11 @@ internal sealed class ApplicationDbContext :
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<PendingFileDeletion> PendingFileDeletions => Set<PendingFileDeletion>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<ProductItem> ProductItems => Set<ProductItem>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
 
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)

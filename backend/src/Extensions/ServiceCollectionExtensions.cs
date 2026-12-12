@@ -22,12 +22,14 @@ internal static class ServiceCollectionExtensions
         // OpenAPI
         services.AddOpenApi();
 
-        // Antiforgery
+        // Antiforgery (cross-site ready untuk React di Vercel)
         services.AddAntiforgery(options =>
         {
             options.HeaderName = "X-CSRF-TOKEN";
             options.Cookie.HttpOnly = true;
-            options.Cookie.SameSite = SameSiteMode.Strict;
+            options.Cookie.SameSite = environment.IsDevelopment()
+                ? SameSiteMode.Lax
+                : SameSiteMode.None;
             options.Cookie.Name = environment.IsDevelopment()
                 ? "DevAntiForgery"
                 : "__AntiForgery";
@@ -37,7 +39,21 @@ internal static class ServiceCollectionExtensions
         });
 
         // CORS
-        services.AddCors();
+        var corsOptions = configuration
+            .GetSection(CorsOptions.SectionName)
+            .Get<CorsOptions>() ?? new CorsOptions();
+
+        services.AddCors(options =>
+        {
+            options.AddPolicy(CorsOptions.PolicyName, policy =>
+            {
+                policy
+                    .WithOrigins(corsOptions.AllowedOrigins)
+                    .AllowAnyHeader()
+                    .AllowAnyMethod()
+                    .AllowCredentials();
+            });
+        });
 
         // Rate Limiting
         services.AddRateLimiting(configuration);

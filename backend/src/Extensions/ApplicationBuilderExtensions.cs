@@ -1,3 +1,4 @@
+using Handcraft.Api.Infrastructures.Identity;
 using Handcraft.Api.Middlewares;
 using Handcraft.Api.Modules.Catalog.Endpoints;
 using Scalar.AspNetCore;
@@ -30,7 +31,7 @@ internal static class ApplicationBuilderExtensions
         app.UseHttpsRedirection();
 
         // CORS
-        app.UseCors();
+        app.UseCors(CorsOptions.PolicyName);
 
         // Rate limiting
         app.UseRateLimiter();
@@ -40,6 +41,9 @@ internal static class ApplicationBuilderExtensions
 
         // Authorization
         app.UseAuthorization();
+
+        // Antiforgery
+        app.UseAntiforgery();
 
         // Health check
         app.MapHealthChecks("/health");
@@ -56,8 +60,10 @@ internal static class ApplicationBuilderExtensions
             app.MapScalarApiReference();
         }
 
-        // Business modules
+        // Identity & Business modules
+        app.MapIdentityEndpoints();
         app.MapProductCategoryEndpoints();
+        app.MapProductItemEndpoints();
 
         return app;
     }
