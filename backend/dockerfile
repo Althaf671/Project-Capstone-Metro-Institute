@@ -6,10 +6,10 @@ FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS build
 WORKDIR /build
 
 COPY global.json Directory.Build.props Directory.Packages.props ./
-COPY src/HandcraftApi.csproj src/HandcraftApi
+COPY src/HandcraftApi.csproj src/
 RUN dotnet restore src/HandcraftApi.csproj
 
-COPY src/HandcraftApi src/HandcraftApi
+COPY src/ src/
 
 RUN dotnet publish src/HandcraftApi.csproj \
     -c Release \
